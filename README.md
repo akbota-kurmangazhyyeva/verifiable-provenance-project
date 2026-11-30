@@ -21,7 +21,6 @@ does not prove *which model* produced it.
 | `data/`            | Generated measurement data (CSV)                            |
 | `figures/`         | Figures, produced only by scripts in `scripts/`             |
 | `tables/`          | LaTeX tables for the paper, produced only by `scripts/`     |
-| `notebooks/`       | Exploratory analysis                                        |
 | `lib/`             | Git submodules: forge-std, OpenZeppelin Contracts           |
 
 ## Requirements
@@ -147,6 +146,34 @@ compact or ASCII-escaped JSON, integers as floats) and verifies each. Writes
 python scripts/exp_encoding.py
 ```
 
+The next three scripts start their own Anvil node on port 8545 and need
+`forge build` first.
+
+**Experiment 2, front-running.** Copies a pending commit from the mempool and
+gets it mined first, against `ProvenanceRegistry` and `KeyedProvenanceRegistry`
+(10 runs each, plus a control where the copier pays less). Writes
+`data/exp_frontrun.csv`.
+
+```bash
+python scripts/exp_frontrun.py
+```
+
+**Cost of the fixes.** Gas per commit (20 runs) and of a 64-record inclusion
+check for the original, keyed and signed registries. Writes
+`data/gas_fixes.csv` and `data/gas_fixes_summary.csv`.
+
+```bash
+python scripts/measure_fixes.py
+```
+
+**Experiment 3, copy-and-recommit.** A third party re-commits a published
+output under its own model label and salt, with and without an earlier commit
+by the author, on all three registries. Writes `data/exp_recommit.csv`.
+
+```bash
+python scripts/exp_recommit.py
+```
+
 ## Commitment scheme
 
 ```
@@ -168,8 +195,17 @@ it up in `ProvenanceRegistry`.
   `verifyInclusion` checks that a single commitment belongs to a committed batch.
 - `ProvenanceLog` is the cheaper baseline: it only emits an event, so other
   contracts cannot read it and duplicates are not rejected.
+- `KeyedProvenanceRegistry` is the front-running fix: records are keyed by
+  `keccak256(submitter || commitment)`, so a copied transaction gets its own
+  entry and cannot take over the author's.
+- `SignedProvenanceRegistry` keys records by the EIP-712 signer of
+  `(commitment, modelId)`, so anyone can relay the transaction and the record
+  still names the author.
 
 ## Sepolia deployment
+
+This step is optional and was not run for the paper; no Sepolia results are
+reported there.
 
 `scripts/sepolia_run.py` deploys both contracts to the Sepolia testnet and
 sends the same 52 commit transactions as `measure_gas.py`, with the same
@@ -200,7 +236,7 @@ numbers or current mainnet.
 
 | Component                                                                  | Version | Licence | Used for                     |
 |----------------------------------------------------------------------------|---------|---------|------------------------------|
-| [OpenZeppelin Contracts](https://github.com/OpenZeppelin/openzeppelin-contracts) | 5.6.1   | MIT     | `MerkleProof` library        |
+| [OpenZeppelin Contracts](https://github.com/OpenZeppelin/openzeppelin-contracts) | 5.6.1   | MIT     | `MerkleProof`, `ECDSA`, `EIP712` |
 | [forge-std](https://github.com/foundry-rs/forge-std)                      | 1.17.0  | MIT / Apache-2.0 | Foundry test helpers |
 | [PyCryptodome](https://www.pycryptodome.org/)                              | 3.23.0  | BSD-2 / Public domain | Keccak-256 in Python |
 | [Qwen2.5-1.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct) | rev. `989aa79` | Apache-2.0 | LLM outputs for the experiments (weights not in the repo) |
